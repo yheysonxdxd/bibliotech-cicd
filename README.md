@@ -34,7 +34,7 @@ bibliotech/
 │       └── prestamos/      Pantalla 2 (/prestamos) + *.spec.ts
 ├── e2e/                    Cypress (3 flujos)
 ├── postman/                coleccion.json y entorno.json
-└── docs/                   informe, camino básico (grafos), casos CP01–CP07, capturas
+└── docs/                   informe (PDF, Word y md), camino básico (grafos), casos CP01–CP07, evidencias
 ```
 
 ## Cómo levantar la aplicación
