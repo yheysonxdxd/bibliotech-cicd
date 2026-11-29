@@ -38,19 +38,19 @@ WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicA
 WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
 WARNING: Dynamic loading of agents will be disallowed by default in a future release
 OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.704 s -- in pe.edu.upeu.bibliotech.mockito.EstudianteServiceTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.575 s -- in pe.edu.upeu.bibliotech.mockito.EstudianteServiceTest
 [INFO] Running pe.edu.upeu.bibliotech.mockito.LibroServiceTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.224 s -- in pe.edu.upeu.bibliotech.mockito.LibroServiceTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.108 s -- in pe.edu.upeu.bibliotech.mockito.LibroServiceTest
 [INFO] Running pe.edu.upeu.bibliotech.mockito.PrestamoServiceTest
-[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.300 s -- in pe.edu.upeu.bibliotech.mockito.PrestamoServiceTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.119 s -- in pe.edu.upeu.bibliotech.mockito.PrestamoServiceTest
 [INFO] Running pe.edu.upeu.bibliotech.unitarias.CaminoBasicoDevolverLibroTest
-[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.025 s -- in pe.edu.upeu.bibliotech.unitarias.CaminoBasicoDevolverLibroTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in pe.edu.upeu.bibliotech.unitarias.CaminoBasicoDevolverLibroTest
 [INFO] Running pe.edu.upeu.bibliotech.unitarias.CaminoBasicoRegistrarPrestamoTest
-[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.059 s -- in pe.edu.upeu.bibliotech.unitarias.CaminoBasicoRegistrarPrestamoTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.021 s -- in pe.edu.upeu.bibliotech.unitarias.CaminoBasicoRegistrarPrestamoTest
 [INFO] Running pe.edu.upeu.bibliotech.unitarias.EstudianteValidadorTest
-[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.230 s -- in pe.edu.upeu.bibliotech.unitarias.EstudianteValidadorTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.069 s -- in pe.edu.upeu.bibliotech.unitarias.EstudianteValidadorTest
 [INFO] Running pe.edu.upeu.bibliotech.unitarias.LibroValidadorTest
-[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.104 s -- in pe.edu.upeu.bibliotech.unitarias.LibroValidadorTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.020 s -- in pe.edu.upeu.bibliotech.unitarias.LibroValidadorTest
 [INFO] 
 [INFO] Results:
 [INFO] 
@@ -59,6 +59,6 @@ OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader clas
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
 [INFO] ------------------------------------------------------------------------
-[INFO] Total time:  14.839 s
-[INFO] Finished at: 2026-11-26T22:49:26-05:00
+[INFO] Total time:  6.418 s
+[INFO] Finished at: 2026-11-28T20:17:59-05:00
 [INFO] ------------------------------------------------------------------------

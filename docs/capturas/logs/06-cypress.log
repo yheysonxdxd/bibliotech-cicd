@@ -1,13 +1,6 @@
-It looks like this is your first time using Cypress: 13.17.0
-
-[STARTED] Task without title.
-[TITLE]  Verified Cypress!       C:\Users\yheys\AppData\Local\Cypress\Cache\13.17.0\Cypress
-[SUCCESS]  Verified Cypress!       C:\Users\yheys\AppData\Local\Cypress\Cache\13.17.0\Cypress
-
-Opening Cypress...
 
 
-DevTools listening on ws://127.0.0.1:63823/devtools/browser/89b5343a-4a76-4917-a80e-3fff404af39b
+DevTools listening on ws://127.0.0.1:63211/devtools/browser/5b269b97-33d8-4835-a0af-6ad665fe69fa
 
 ====================================================================================================
 
@@ -29,8 +22,8 @@ DevTools listening on ws://127.0.0.1:63823/devtools/browser/89b5343a-4a76-4917-a
 
 
   Flujo 1 · Registrar un libro
-    √ registra un libro desde el formulario y aparece en el catálogo (1790ms)
-    √ muestra los errores de validación de RN-01 y no registra (458ms)
+    √ registra un libro desde el formulario y aparece en el catálogo (1780ms)
+    √ muestra los errores de validación de RN-01 y no registra (430ms)
 
 
   2 passing (2s)
@@ -57,8 +50,8 @@ DevTools listening on ws://127.0.0.1:63823/devtools/browser/89b5343a-4a76-4917-a
 
 
   Flujo 2 · Registrar un estudiante
-    √ registra un estudiante con estado ACTIVO y aparece en la lista para prestar (1016ms)
-    √ rechaza un DNI duplicado con el mensaje del backend (713ms)
+    √ registra un estudiante con estado ACTIVO y aparece en la lista para prestar (943ms)
+    √ rechaza un DNI duplicado con el mensaje del backend (659ms)
 
 
   2 passing (2s)
@@ -85,8 +78,8 @@ DevTools listening on ws://127.0.0.1:63823/devtools/browser/89b5343a-4a76-4917-a
 
 
   Flujo 3 · Prestar un libro
-    √ al prestar baja un ejemplar y al devolver se restituye (1198ms)
-    √ un libro sin ejemplares muestra el rechazo de RN-03 (556ms)
+    √ al prestar baja un ejemplar y al devolver se restituye (1178ms)
+    √ un libro sin ejemplares muestra el rechazo de RN-03 (503ms)
 
 
   2 passing (2s)

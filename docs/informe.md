@@ -1,6 +1,6 @@
 # Informe · Producto Académico U1 · Estrategia integral de pruebas · BiblioTech
 
-> Borrador para el PDF (máx. 8 páginas). Resultados y capturas actualizados con la ejecución del 26/11/2026. El PDF final está en `docs/informe.pdf`.
+> Borrador para el PDF (máx. 8 páginas). Resultados y capturas actualizados con la ejecución del 28/11/2026. El PDF final está en `docs/informe.pdf`.
 
 **Universidad Peruana Unión · E.P. Ingeniería de Sistemas**
 **Curso:** Gobierno de Tecnologías de Información
@@ -110,7 +110,7 @@ Reporte generado por `mvn verify` en `backend/target/site/jacoco/index.html`.
 
 ## 5. Hallazgos (defectos o riesgos detectados)
 
-Al ejecutar toda la estrategia (26/11/2026) las 63 pruebas del backend, las 22 de Angular, los 3 flujos E2E y las 32 aserciones de Newman pasaron sin fallos: no se detectaron defectos funcionales en las reglas RN-01 a RN-04. El hallazgo vino del análisis de cobertura con JaCoCo.
+Al ejecutar toda la estrategia (28/11/2026) las 63 pruebas del backend, las 22 de Angular, los 3 flujos E2E y las 32 aserciones de Newman pasaron sin fallos: no se detectaron defectos funcionales en las reglas RN-01 a RN-04. El hallazgo vino del análisis de cobertura con JaCoCo.
 
 | # | Hallazgo | Cómo se detectó | Corrección | Resultado |
 |---|---|---|---|---|
