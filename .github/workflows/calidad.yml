@@ -70,6 +70,7 @@ jobs:
           else
             HOST=localhost; PROTO=http; PUERTO=8080
           fi
+          mkdir -p performance/resultados
           echo "Objetivo: $PROTO://$HOST:$PUERTO · usuarios: $USUARIOS" | tee -a "$GITHUB_STEP_SUMMARY"
           jmeter -n -t performance/bibliotech-carga.jmx \
             -Jprotocolo=$PROTO -Jhost=$HOST -Jpuerto=$PUERTO \

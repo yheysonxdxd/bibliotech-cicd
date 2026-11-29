@@ -40,7 +40,8 @@ public class PrestamoService {
      */
     @Transactional
     public Prestamo registrarPrestamo(Long estudianteId, Long libroId) {
-        Libro libro = libroRepository.findById(libroId).orElse(null);
+        // Bloqueo pesimista: evita perder actualizaciones de ejemplares con préstamos concurrentes (R1)
+        Libro libro = libroRepository.findByIdParaActualizar(libroId).orElse(null);
         if (libro == null) {                                                          // D1
             throw new RecursoNoEncontradoException("El libro no existe");
         }
@@ -65,6 +66,9 @@ public class PrestamoService {
      */
     @Transactional
     public Prestamo devolverLibro(Long prestamoId) {
+        // Bloquea el libro ANTES de cargar el préstamo, para leer los ejemplares actualizados (R1)
+        prestamoRepository.findLibroIdByPrestamoId(prestamoId)
+                .ifPresent(libroRepository::findByIdParaActualizar);
         Prestamo prestamo = prestamoRepository.findById(prestamoId).orElse(null);
         if (prestamo == null) {                                                       // D1
             throw new RecursoNoEncontradoException("El préstamo no existe");

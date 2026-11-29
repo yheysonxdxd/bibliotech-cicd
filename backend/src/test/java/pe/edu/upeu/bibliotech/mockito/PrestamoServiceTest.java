@@ -52,7 +52,7 @@ class PrestamoServiceTest {
     @DisplayName("Registrar préstamo válido: guarda préstamo ACTIVO y baja un ejemplar")
     void registrarPrestamo_exitoso() {
         // Arrange
-        when(libroRepository.findById(10L)).thenReturn(Optional.of(libro));
+        when(libroRepository.findByIdParaActualizar(10L)).thenReturn(Optional.of(libro));
         when(estudianteRepository.findById(1L)).thenReturn(Optional.of(estudiante));
         when(prestamoRepository.countByEstudianteIdAndEstado(1L, EstadoPrestamo.ACTIVO)).thenReturn(0L);
         when(prestamoRepository.save(any(Prestamo.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -74,7 +74,7 @@ class PrestamoServiceTest {
     @DisplayName("Rechazo: libro inexistente → no consulta estudiante ni guarda nada")
     void registrarPrestamo_libroInexistente() {
         // Arrange
-        when(libroRepository.findById(10L)).thenReturn(Optional.empty());
+        when(libroRepository.findByIdParaActualizar(10L)).thenReturn(Optional.empty());
         // Act + Assert
         assertThatThrownBy(() -> prestamoService.registrarPrestamo(1L, 10L))
                 .isInstanceOf(RecursoNoEncontradoException.class);
@@ -87,7 +87,7 @@ class PrestamoServiceTest {
     void registrarPrestamo_sinEjemplares() {
         // Arrange
         libro.setEjemplaresDisponibles(0);
-        when(libroRepository.findById(10L)).thenReturn(Optional.of(libro));
+        when(libroRepository.findByIdParaActualizar(10L)).thenReturn(Optional.of(libro));
         // Act + Assert
         assertThatThrownBy(() -> prestamoService.registrarPrestamo(1L, 10L))
                 .isInstanceOf(ReglaNegocioException.class);
@@ -99,7 +99,7 @@ class PrestamoServiceTest {
     @DisplayName("Rechazo: estudiante inexistente → 404 y no guarda")
     void registrarPrestamo_estudianteInexistente() {
         // Arrange
-        when(libroRepository.findById(10L)).thenReturn(Optional.of(libro));
+        when(libroRepository.findByIdParaActualizar(10L)).thenReturn(Optional.of(libro));
         when(estudianteRepository.findById(1L)).thenReturn(Optional.empty());
         // Act + Assert
         assertThatThrownBy(() -> prestamoService.registrarPrestamo(1L, 10L))
@@ -113,7 +113,7 @@ class PrestamoServiceTest {
     void registrarPrestamo_estudianteInactivo() {
         // Arrange
         estudiante.setEstado(EstadoEstudiante.INACTIVO);
-        when(libroRepository.findById(10L)).thenReturn(Optional.of(libro));
+        when(libroRepository.findByIdParaActualizar(10L)).thenReturn(Optional.of(libro));
         when(estudianteRepository.findById(1L)).thenReturn(Optional.of(estudiante));
         // Act + Assert
         assertThatThrownBy(() -> prestamoService.registrarPrestamo(1L, 10L))
@@ -127,7 +127,7 @@ class PrestamoServiceTest {
     @DisplayName("Rechazo: 3 préstamos activos → nunca guarda y no baja ejemplares")
     void registrarPrestamo_limiteAlcanzado() {
         // Arrange
-        when(libroRepository.findById(10L)).thenReturn(Optional.of(libro));
+        when(libroRepository.findByIdParaActualizar(10L)).thenReturn(Optional.of(libro));
         when(estudianteRepository.findById(1L)).thenReturn(Optional.of(estudiante));
         when(prestamoRepository.countByEstudianteIdAndEstado(1L, EstadoPrestamo.ACTIVO)).thenReturn(3L);
         // Act + Assert
@@ -154,6 +154,24 @@ class PrestamoServiceTest {
         verify(prestamoRepository).save(prestamo);
         assertThat(resultado.getEstado()).isEqualTo(EstadoPrestamo.DEVUELTO);
         assertThat(libro.getEjemplaresDisponibles()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("R1 · Devolver bloquea el libro (FOR UPDATE) antes de leer el préstamo")
+    void devolverLibro_bloqueaLibroAntesDeLeerPrestamo() {
+        // Arrange
+        Prestamo prestamo = new Prestamo(estudiante, libro);
+        prestamo.setId(5L);
+        when(prestamoRepository.findLibroIdByPrestamoId(5L)).thenReturn(Optional.of(10L));
+        when(libroRepository.findByIdParaActualizar(10L)).thenReturn(Optional.of(libro));
+        when(prestamoRepository.findById(5L)).thenReturn(Optional.of(prestamo));
+        when(prestamoRepository.save(prestamo)).thenReturn(prestamo);
+        // Act
+        prestamoService.devolverLibro(5L);
+        // Assert: primero el bloqueo del libro, después la lectura del préstamo
+        var orden = inOrder(libroRepository, prestamoRepository);
+        orden.verify(libroRepository).findByIdParaActualizar(10L);
+        orden.verify(prestamoRepository).findById(5L);
     }
 
     @Test
