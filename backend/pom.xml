@@ -13,7 +13,7 @@
 
     <groupId>pe.edu.upeu</groupId>
     <artifactId>bibliotech</artifactId>
-    <version>1.1.0</version>
+    <version>1.1.1</version>
     <name>BiblioTech</name>
     <description>BiblioTech - Productos Académicos U1 (pruebas) y U2 (CI/CD y despliegue)</description>
 
@@ -80,6 +80,14 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <!-- build-info: /actuator/info publica la versión; cd.yml verifica la versión desplegada -->
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
 
             <!-- mvn test: unitarias + mockito (excluye integración) -->
