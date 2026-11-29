@@ -15,7 +15,7 @@
     <artifactId>bibliotech</artifactId>
     <version>1.0.0</version>
     <name>BiblioTech</name>
-    <description>BiblioTech - Producto Académico U1: Estrategia integral de pruebas</description>
+    <description>BiblioTech - Productos Académicos U1 (pruebas) y U2 (CI/CD y despliegue)</description>
 
     <properties>
         <java.version>17</java.version>
@@ -33,15 +33,21 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
-        <!-- Base de datos H2 (desarrollo y pruebas). Para MySQL ver application-mysql.properties -->
+        <!-- /actuator/health: healthcheck de Docker Compose y de Render -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <!-- Perfil dev y pruebas: H2 en memoria -->
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- Perfil prod: PostgreSQL (Docker Compose y Render) -->
         <dependency>
-            <groupId>com.mysql</groupId>
-            <artifactId>mysql-connector-j</artifactId>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
 

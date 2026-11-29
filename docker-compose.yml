@@ -1,0 +1,55 @@
+# BiblioTech · levanta PostgreSQL, backend (Spring Boot) y frontend (Angular + Nginx).
+#   cp .env.example .env      (y cambiar las contraseñas)
+#   docker compose up -d --build
+#   Frontend: http://localhost:4200   API: http://localhost:8080/api
+name: bibliotech
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - datos-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # Sin puerto publicado: solo el backend accede a la base, por la red interna
+
+  backend:
+    build: ./backend
+    image: ghcr.io/yheysonxdxd/bibliotech-u2-backend:${VERSION:-local}
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      BIBLIOTECH_DATOS_INICIALES: ${BIBLIOTECH_DATOS_INICIALES:-true}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    image: ghcr.io/yheysonxdxd/bibliotech-u2-frontend:${VERSION:-local}
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:8080
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  datos-postgres:
