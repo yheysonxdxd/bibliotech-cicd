@@ -110,6 +110,9 @@ jobs:
   sonar:
     name: SonarCloud · análisis estático y quality gate
     needs: [backend, frontend]
+    # El plan gratuito de SonarCloud analiza pull requests (no pushes a ramas feature/*);
+    # el quality gate se aplica en cada PR hacia develop y main.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
