@@ -1,0 +1,49 @@
+# Render Blueprint de BiblioTech: PostgreSQL + backend + frontend desde las imágenes de ghcr.io.
+# Render > New > Blueprint > este repositorio. Las contraseñas de la base las genera Render
+# y llegan al backend como variables (fromDatabase); ninguna está escrita aquí.
+databases:
+  - name: bibliotech-db
+    plan: free
+    region: oregon
+    databaseName: bibliotech
+    user: bibliotech
+
+services:
+  - type: web
+    name: bibliotech-u2-backend
+    runtime: image
+    plan: free
+    region: oregon
+    image:
+      url: ghcr.io/yheysonxdxd/bibliotech-u2-backend:v1.0.0
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: DB_HOST
+        fromDatabase: { name: bibliotech-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: bibliotech-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: bibliotech-db, property: database }
+      - key: DB_USER
+        fromDatabase: { name: bibliotech-db, property: user }
+      - key: DB_PASSWORD
+        fromDatabase: { name: bibliotech-db, property: password }
+      - key: BIBLIOTECH_DATOS_INICIALES
+        value: "true"
+      - key: JAVA_OPTS
+        value: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC"
+
+  - type: web
+    name: bibliotech-u2-frontend
+    runtime: image
+    plan: free
+    region: oregon
+    image:
+      url: ghcr.io/yheysonxdxd/bibliotech-u2-frontend:v1.0.0
+    healthCheckPath: /salud
+    envVars:
+      # URL pública (HTTPS) del backend; Nginx reenvía /api a esta dirección
+      - key: BACKEND_URL
+        value: https://bibliotech-u2-backend.onrender.com
