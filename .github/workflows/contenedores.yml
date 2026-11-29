@@ -1,0 +1,70 @@
+# Verificación de contenedores de BiblioTech.
+# Levanta todo con docker compose (PostgreSQL + backend + frontend), comprueba la base de datos,
+# la aplicación a través de Nginx y que las imágenes publicadas se puedan descargar.
+name: Contenedores
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["backend/**", "frontend/**", "docker-compose.yml", ".github/workflows/contenedores.yml"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión publicada para docker pull"
+        default: "v1.0.0"
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  compose:
+    name: docker compose · PostgreSQL, backend y frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar .env (contraseña aleatoria, no se guarda)
+        run: |
+          cp .env.example .env
+          sed -i "s/^DB_PASSWORD=.*/DB_PASSWORD=$(openssl rand -hex 16)/" .env
+          grep -v PASSWORD .env
+
+      - name: docker compose up -d --build
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      - name: docker compose ps
+        run: docker compose ps
+
+      - name: PostgreSQL funcionando
+        run: |
+          docker compose exec -T db psql -U bibliotech -d bibliotech -c "select version();"
+          docker compose exec -T db psql -U bibliotech -d bibliotech -c "\dt"
+          docker compose exec -T db psql -U bibliotech -d bibliotech \
+            -c "select id, isbn, titulo, ejemplares_disponibles from libros order by id;"
+
+      - name: Aplicación funcionando a través de Nginx (frontend -> /api -> backend)
+        run: |
+          echo "== GET http://localhost:4200/ (Angular servido por Nginx)"
+          curl -fsS http://localhost:4200/ | grep -o "<title>[^<]*</title>"
+          echo "== GET http://localhost:4200/api/libros (proxy de Nginx al backend)"
+          curl -fsS http://localhost:4200/api/libros | jq '.[] | {id, titulo, ejemplaresDisponibles}'
+          echo "== GET http://localhost:8080/actuator/health"
+          curl -fsS http://localhost:8080/actuator/health | jq .
+
+      - name: Logs del backend (arranque con perfil prod y PostgreSQL)
+        if: always()
+        run: docker compose logs backend | grep -E "profile is active|PostgreSQL|Started BibliotechApplication|HikariPool" | head -20
+
+      - name: docker pull de las imágenes publicadas
+        env:
+          VERSION: ${{ inputs.version || 'v1.0.0' }}
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker pull ghcr.io/yheysonxdxd/bibliotech-u2-backend:$VERSION
+          docker pull ghcr.io/yheysonxdxd/bibliotech-u2-frontend:$VERSION
+          docker image ls "ghcr.io/yheysonxdxd/*"
+
+      - name: Detener
+        if: always()
+        run: docker compose down -v
