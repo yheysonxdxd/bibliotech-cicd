@@ -8,3 +8,4 @@ e2e/cypress/videos/
 .idea/
 *.iml
 .DS_Store
+e2e/cypress/capturas/out/

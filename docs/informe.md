@@ -79,6 +79,19 @@ Ver `docs/camino-basico.md` (código numerado, grafos, V(G) por tres fórmulas y
 
 ![Newman](capturas/06-newman.png)
 
+### La aplicación BiblioTech en funcionamiento
+
+Capturas reales de las dos pantallas con backend y frontend levantados. Se generan con `npx cypress run --spec cypress/capturas/pantallas.cy.js --config "specPattern=cypress/capturas/*.cy.js,screenshotsFolder=cypress/capturas/out"` (en `e2e/`).
+
+| Captura | Qué muestra |
+|---|---|
+| ![Catálogo](capturas/07-app-A-libros-catalogo.png) | Pantalla 1 · Catálogo de libros con los datos iniciales |
+| ![RN-01](capturas/07-app-C-libros-validacion.png) | RN-01: el formulario rechaza un libro sin ISBN, título ni autor y con ejemplares negativos |
+| ![RN-02](capturas/07-app-D-prestamos-estudiante.png) | Pantalla 2 · RN-02: registro de la estudiante María Apaza con estado ACTIVO |
+| ![Préstamo](capturas/07-app-E-prestamos-registrado.png) | RN-03: préstamo registrado; el libro baja de 4 a 3 ejemplares |
+| ![Rechazo](capturas/07-app-G-prestamos-rechazo.png) | RN-03: se rechaza el préstamo de un libro sin ejemplares |
+| ![Devolución](capturas/07-app-H-prestamos-devolucion.png) | RN-04: devolución; el préstamo pasa a DEVUELTO |
+
 ## 4. Cobertura
 
 Reporte generado por `mvn verify` en `backend/target/site/jacoco/index.html`.
