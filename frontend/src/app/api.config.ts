@@ -1,6 +1,7 @@
-export const API_URL = 'http://localhost:8080/api';
-
 import { HttpErrorResponse } from '@angular/common/http';
+import { environment } from '../environments/environment';
+
+export const API_URL = environment.apiUrl;
 
 /** Extrae el mensaje de negocio de un error HTTP del backend. */
 export function mensajeDeError(err: HttpErrorResponse): string {
