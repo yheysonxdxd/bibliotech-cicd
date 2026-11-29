@@ -9,3 +9,8 @@ e2e/cypress/videos/
 *.iml
 .DS_Store
 e2e/cypress/capturas/out/
+
+# Variables con secretos (solo se sube .env.example)
+.env
+*.env
+!.env.example
