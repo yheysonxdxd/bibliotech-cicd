@@ -1,0 +1,47 @@
+# Plantilla procesada por envsubst al iniciar el contenedor (imagen oficial de Nginx).
+# Solo se sustituyen las variables definidas: ${PORT} y ${BACKEND_URL}.
+server {
+    listen ${PORT};
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    server_tokens off;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # API: se reenvía al backend (http://backend:8080 en Compose, https://...onrender.com en Render)
+    location /api/ {
+        proxy_pass ${BACKEND_URL}/api/;
+        proxy_ssl_server_name on;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 90s;
+    }
+
+    # Archivos con hash: caché larga
+    location ~* \.(js|css|ico|png|svg|woff2?)$ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        try_files $uri =404;
+    }
+
+    # SPA: las rutas de Angular (/libros, /prestamos) vuelven a index.html
+    location / {
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        try_files $uri $uri/ /index.html;
+    }
+
+    location = /salud {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok";
+    }
+}

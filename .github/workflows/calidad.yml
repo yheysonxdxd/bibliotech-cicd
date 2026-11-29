@@ -1,0 +1,124 @@
+# Rendimiento (JMeter) y seguridad (escaneo de dependencias con Trivy) de BiblioTech.
+# Se ejecuta en cada PR hacia main, una vez por semana y a demanda.
+# A demanda se puede apuntar JMeter al sistema desplegado (objetivo = produccion).
+name: Rendimiento y seguridad
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 12 * * 1" # lunes 07:00 (Lima)
+  workflow_dispatch:
+    inputs:
+      objetivo:
+        description: "Dónde ejecutar JMeter"
+        type: choice
+        options: [local, produccion]
+        default: local
+      usuarios:
+        description: "Usuarios concurrentes"
+        default: "50"
+
+permissions:
+  contents: read
+
+env:
+  JMETER_VERSION: "5.6.3"
+  TRIVY_IMAGE: aquasec/trivy:0.57.1
+
+jobs:
+  rendimiento:
+    name: JMeter · GET /api/libros y POST /api/prestamos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Contraseña aleatoria solo para esta ejecución: no hay secretos en el repositorio
+      - name: Preparar .env
+        if: inputs.objetivo != 'produccion'
+        run: |
+          cp .env.example .env
+          sed -i "s/^DB_PASSWORD=.*/DB_PASSWORD=$(openssl rand -hex 16)/" .env
+
+      - name: Levantar PostgreSQL, backend y frontend (docker compose)
+        if: inputs.objetivo != 'produccion'
+        run: |
+          docker compose up -d --build --wait --wait-timeout 300
+          docker compose ps
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Instalar JMeter ${{ env.JMETER_VERSION }} (verificando SHA-512)
+        run: |
+          base=https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.zip
+          curl -fsSL -o jmeter.zip "$base"
+          curl -fsSL -o jmeter.zip.sha512 "$base.sha512"
+          echo "$(cut -d' ' -f1 jmeter.zip.sha512)  jmeter.zip" | sha512sum -c -
+          unzip -q jmeter.zip -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-jmeter-${JMETER_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Ejecutar plan de carga
+        env:
+          USUARIOS: ${{ inputs.usuarios || '50' }}
+          URL_BACKEND: ${{ vars.URL_BACKEND }}
+        run: |
+          if [ "${{ inputs.objetivo }}" = "produccion" ]; then
+            HOST="${URL_BACKEND#https://}"; PROTO=https; PUERTO=443
+          else
+            HOST=localhost; PROTO=http; PUERTO=8080
+          fi
+          echo "Objetivo: $PROTO://$HOST:$PUERTO · usuarios: $USUARIOS" | tee -a "$GITHUB_STEP_SUMMARY"
+          jmeter -n -t performance/bibliotech-carga.jmx \
+            -Jprotocolo=$PROTO -Jhost=$HOST -Jpuerto=$PUERTO \
+            -Jusuarios=$USUARIOS -Jrampa=20 -Jiteraciones=20 -Jumbral_ms=2000 \
+            -l performance/resultados/resultados.jtl \
+            -e -o performance/resultados/reporte
+
+      - name: Resumen de resultados
+        if: always()
+        run: python3 performance/resumen.py performance/resultados >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Logs del backend
+        if: always() && inputs.objetivo != 'produccion'
+        run: docker compose logs backend --tail 200 > performance/resultados/backend.log || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jmeter-reporte
+          path: performance/resultados
+          retention-days: 30
+
+  seguridad:
+    name: Trivy · dependencias e imagen del backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construir imagen del backend
+        run: docker build -t bibliotech-backend:escaneo backend
+
+      # Escanea el .jar (todas las dependencias Maven, incluidas las transitivas) y los paquetes del SO
+      - name: Escaneo de vulnerabilidades
+        run: |
+          mkdir -p seguridad
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/seguridad:/out" \
+            $TRIVY_IMAGE image --scanners vuln --format json --output /out/trivy-backend.json \
+            bibliotech-backend:escaneo
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            $TRIVY_IMAGE image --scanners vuln --severity HIGH,CRITICAL --format table \
+            bibliotech-backend:escaneo | tee seguridad/trivy-backend.txt
+
+      - name: Tabla de hallazgos
+        if: always()
+        run: python3 performance/resumen_trivy.py seguridad/trivy-backend.json >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivy-reporte
+          path: seguridad
+          retention-days: 30

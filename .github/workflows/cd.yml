@@ -1,0 +1,193 @@
+# Entrega y despliegue continuo de BiblioTech.
+#
+# Automático: cuando el workflow CI termina en verde sobre main.
+#   1. version     -> lee la versión de backend/pom.xml (p. ej. 1.0.0 -> v1.0.0)
+#   2. imagenes    -> construye y publica backend y frontend en ghcr.io con la versión
+#   3. release     -> crea la etiqueta git y el release v1.0.0
+#   4. desplegar   -> Render descarga esa versión exacta; se verifica la URL pública con HTTPS
+# Si la versión ya estaba publicada no se sobrescribe nada: para desplegar hay que subir
+# la versión en pom.xml (versionado semántico).
+#
+# Manual (rollback): Actions > CD > Run workflow > version = v1.0.0 vuelve a desplegar
+# una versión ya publicada, sin reconstruir imágenes.
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión ya publicada a desplegar (rollback), p. ej. v1.0.0"
+        required: true
+
+concurrency:
+  group: cd-produccion
+  cancel-in-progress: false
+
+env:
+  REGISTRO: ghcr.io
+  IMAGEN_BACKEND: ghcr.io/yheysonxdxd/bibliotech-u2-backend
+  IMAGEN_FRONTEND: ghcr.io/yheysonxdxd/bibliotech-u2-frontend
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Determinar versión
+    # Solo si CI pasó en un push a main (no en PR), o si es un despliegue manual
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publicar: ${{ steps.v.outputs.publicar }}
+      sha: ${{ steps.v.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - id: v
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+            git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null \
+              || { echo "::error::$VERSION no está publicada (no existe la etiqueta)"; exit 1; }
+            echo "publicar=false" >> "$GITHUB_OUTPUT"
+            echo "Rollback/redeploy manual de $VERSION" >> "$GITHUB_STEP_SUMMARY"
+          else
+            VERSION="v$(python3 -c "import xml.etree.ElementTree as E;print(E.parse('backend/pom.xml').getroot().find('{http://maven.apache.org/POM/4.0.0}version').text)")"
+            if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+              echo "publicar=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::$VERSION ya está publicada; no se despliega. Suba la versión en backend/pom.xml."
+              echo "$VERSION ya publicada: no se despliega" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "publicar=true" >> "$GITHUB_OUTPUT"
+              echo "Nueva versión: **$VERSION**" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+  imagenes:
+    name: Publicar imagen ${{ matrix.componente }}
+    needs: version
+    if: needs.version.outputs.publicar == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        componente: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      # GITHUB_TOKEN es temporal y lo genera Actions: no hay contraseñas guardadas en el repositorio
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRO }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/yheysonxdxd/bibliotech-u2-${{ matrix.componente }}
+          tags: |
+            type=raw,value=${{ needs.version.outputs.version }}
+            type=raw,value=sha-${{ needs.version.outputs.sha }}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=bibliotech-u2-${{ matrix.componente }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.componente }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.componente }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.componente }}
+
+  release:
+    name: Etiqueta y release
+    needs: [version, imagenes]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Crear release ${{ needs.version.outputs.version }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release create "$VERSION" \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.event.workflow_run.head_sha }}" \
+            --title "BiblioTech $VERSION" \
+            --notes "Imágenes publicadas:
+          - \`${IMAGEN_BACKEND}:${VERSION}\`
+          - \`${IMAGEN_FRONTEND}:${VERSION}\`
+
+          \`\`\`
+          docker pull ${IMAGEN_BACKEND}:${VERSION}
+          docker pull ${IMAGEN_FRONTEND}:${VERSION}
+          \`\`\`"
+
+  desplegar:
+    name: Desplegar en Render
+    needs: [version, imagenes, release]
+    # Corre tras publicar una versión nueva, o directamente en un rollback manual
+    if: >
+      always() && needs.version.result == 'success' &&
+      (needs.release.result == 'success' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment:
+      name: produccion
+      url: ${{ vars.URL_FRONTEND }}
+    steps:
+      # Los deploy hooks de Render son secretos: quien los tenga puede desplegar
+      - name: Desplegar ${{ needs.version.outputs.version }} en Render
+        env:
+          HOOK_BACKEND: ${{ secrets.RENDER_DEPLOY_HOOK_BACKEND }}
+          HOOK_FRONTEND: ${{ secrets.RENDER_DEPLOY_HOOK_FRONTEND }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          [ -n "$HOOK_BACKEND" ] && [ -n "$HOOK_FRONTEND" ] \
+            || { echo "::error::Faltan los secretos RENDER_DEPLOY_HOOK_BACKEND / RENDER_DEPLOY_HOOK_FRONTEND"; exit 1; }
+          # imgURL indica a Render la imagen exacta (versión) que debe descargar
+          curl -fsS -X POST "$HOOK_BACKEND&imgURL=$(jq -rn --arg u "$IMAGEN_BACKEND:$VERSION" '$u|@uri')" -o /dev/null
+          curl -fsS -X POST "$HOOK_FRONTEND&imgURL=$(jq -rn --arg u "$IMAGEN_FRONTEND:$VERSION" '$u|@uri')" -o /dev/null
+          echo "Render: despliegue de $VERSION solicitado" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verificar backend (HTTPS)
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fsS "${{ vars.URL_BACKEND }}/actuator/health" | grep -q '"status":"UP"'; then
+              echo "Backend UP"; exit 0; fi
+            echo "Esperando al backend ($i/40)..."; sleep 15
+          done
+          echo "::error::El backend no respondió UP"; exit 1
+
+      - name: Verificar frontend conectado al backend (HTTPS)
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS "${{ vars.URL_FRONTEND }}/api/libros" | jq -e 'type == "array"' >/dev/null; then
+              echo "Frontend sirve /api/libros desde el backend desplegado"
+              echo "Desplegado: ${{ vars.URL_FRONTEND }}" >> "$GITHUB_STEP_SUMMARY"
+              exit 0; fi
+            echo "Esperando al frontend ($i/20)..."; sleep 15
+          done
+          echo "::error::El frontend no devolvió /api/libros"; exit 1

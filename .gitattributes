@@ -1,0 +1,9 @@
+# Finales de línea LF en el repositorio (los runners y contenedores son Linux)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.docx binary
+*.ico binary
+*.cmd text eol=crlf
+*.bat text eol=crlf
