@@ -1,0 +1,141 @@
+# Integración continua de BiblioTech.
+# En cada push y en cada pull request: compila, ejecuta las pruebas de la Unidad 1,
+# mide la cobertura y la envía a SonarCloud, que aplica el quality gate.
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+# Si llega un push nuevo a la misma rama, se cancela la ejecución anterior
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend · mvn verify (JUnit, Mockito, MockMvc, JaCoCo)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 17 con caché de Maven
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      # mvn verify = 46 pruebas (surefire) + 17 de integración (failsafe) + regla JaCoCo >= 80 %
+      - name: Compilar, probar y medir cobertura
+        run: mvn -B -ntp verify
+
+      - name: Resumen de pruebas y cobertura
+        if: always()
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          t = f = e = s = 0
+          for x in glob.glob('target/*-reports/TEST-*.xml'):
+              r = ET.parse(x).getroot()
+              t += int(r.get('tests')); f += int(r.get('failures')); e += int(r.get('errors')); s += int(r.get('skipped'))
+          print('### Backend')
+          print(f'| Pruebas | Fallos | Errores | Omitidas |\n|---|---|---|---|\n| {t} | {f} | {e} | {s} |')
+          try:
+              r = ET.parse('target/site/jacoco/jacoco.xml').getroot()
+              for c in r.findall('counter'):
+                  if c.get('type') in ('LINE', 'BRANCH'):
+                      m, cv = int(c.get('missed')), int(c.get('covered'))
+                      print(f'\n- Cobertura {c.get("type")}: {100*cv/(m+cv):.1f} % ({cv}/{m+cv})')
+          except FileNotFoundError:
+              pass
+          EOF
+
+      - name: Guardar clases compiladas y reporte JaCoCo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-reportes
+          path: |
+            backend/target/classes
+            backend/target/test-classes
+            backend/target/site/jacoco
+            backend/target/surefire-reports
+            backend/target/failsafe-reports
+          retention-days: 14
+
+  frontend:
+    name: Frontend · ng test (TestBed, HttpTestingController) y ng build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Node 22 con caché de npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+
+      - name: Pruebas de Angular con cobertura
+        run: npx ng test --watch=false --browsers=ChromeHeadlessCI --code-coverage
+
+      - name: Build de producción
+        run: npx ng build --configuration production
+
+      - name: Guardar cobertura (lcov)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-cobertura
+          path: frontend/coverage/frontend
+          retention-days: 14
+
+  sonar:
+    name: SonarCloud · análisis estático y quality gate
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # historial completo: Sonar necesita el blame para el código nuevo
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-reportes
+          path: backend/target
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-cobertura
+          path: frontend/coverage/frontend
+
+      # Karma escribe rutas relativas a frontend/ (SF:src/app/...); Sonar las resuelve desde la raíz
+      - name: Normalizar rutas del lcov
+        run: sed -i -E "s#^SF:(.*/)?src/#SF:frontend/src/#" frontend/coverage/frontend/lcov.info
+
+      - name: Análisis SonarCloud
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          # Espera el resultado del quality gate: si falla, el job (y el PR) falla
+          args: >
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
