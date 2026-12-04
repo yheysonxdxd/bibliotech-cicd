@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Informe U2 · BiblioTech · Pipeline CI/CD y despliegue</title>
+<style>
+@page{size:A4;margin:16mm 15mm}
+body{font-family:Calibri,Arial,sans-serif;font-size:10.5pt;line-height:1.35;color:#1a1a1a}
+h1{font-size:17pt;margin:0 0 4px}h2{font-size:13pt;border-bottom:2px solid #1f4e79;color:#1f4e79;margin:14px 0 6px;padding-bottom:2px}
+h3{font-size:11pt;margin:8px 0 4px}
+table{border-collapse:collapse;width:100%;margin:4px 0 8px;font-size:9.5pt}th,td{border:1px solid #999;padding:3px 5px;text-align:left;vertical-align:top}th{background:#dbe5f1}
+img{max-width:100%;border:1px solid #aaa;margin:4px 0}.fig{font-size:9pt;font-style:italic;margin:0 0 8px}
+.portada{text-align:center;margin-top:20px}.portada p{margin:3px}code{font-family:Consolas,monospace;font-size:9pt;background:#f2f2f2;padding:0 2px}
+.pipe{display:flex;gap:4px;flex-wrap:wrap;align-items:center;font-size:9pt;margin:6px 0}
+.pipe div{border:1.5px solid #1f4e79;border-radius:5px;padding:4px 6px;background:#eef3f9;text-align:center}
+.pipe span{color:#1f4e79;font-weight:bold}.salto{page-break-before:always}
+</style></head><body>
+
+<div class="portada">
+<p><b>UNIVERSIDAD PERUANA UNIÓN</b> · Facultad de Ingeniería y Arquitectura · E.P. Ingeniería de Sistemas</p>
+<p>Curso: <b>Pruebas y Despliegue del Software</b></p>
+<h1>Producto Académico · Unidad 2<br>Pipeline CI/CD y despliegue con contenedores · BiblioTech</h1>
+<p>Integrante: Yheyson Cristofer Cala Choquepata</p>
+<p>Repositorio: <b>https://github.com/yheysonxdxd/bibliotech-cicd</b> · Fecha: 28/11/2026</p>
+</div>
+
+<h2>1. Diagrama del pipeline</h2>
+<div class="pipe">
+<div>Commit en<br><b>feature/*</b><br>Git</div><span>→</span>
+<div>Pull request<br>a <b>develop</b><br>GitHub</div><span>→</span>
+<div><b>ci.yml</b><br>mvn verify · ng test · ng build<br>JUnit, Mockito, MockMvc, JaCoCo, Karma</div><span>→</span>
+<div><b>SonarCloud</b><br>quality gate</div><span>→</span>
+<div>PR <b>develop → main</b><br>+ calidad.yml<br>JMeter · Trivy</div><span>→</span>
+<div><b>cd.yml</b><br>Docker Buildx<br>ghcr.io <b>v1.0.0</b> + release</div><span>→</span>
+<div><b>Render</b><br>deploy hook<br>HTTPS</div>
+</div>
+<p>Cada cambio entra por pull request. CI compila y ejecuta las pruebas de la Unidad 1 (63 del backend y 22 de Angular) con caché de Maven y npm. SonarCloud aplica el quality gate. Al integrarse en <code>main</code>, CD lee la versión de <code>pom.xml</code>, publica las dos imágenes, crea el release y llama a Render.</p>
+
+<h2>2. Política de ramas y revisión</h2>
+<table><tr><th>Rama</th><th>Uso</th><th>Protección</th></tr>
+<tr><td><code>main</code></td><td>Producción; cada integración dispara el CD</td><td>Solo por PR, checks de CI obligatorios, rama actualizada, conversaciones resueltas, sin force-push ni borrado</td></tr>
+<tr><td><code>develop</code></td><td>Integración de funcionalidades</td><td>Mismas reglas que main</td></tr>
+<tr><td><code>feature/*</code></td><td>Un cambio acotado: ci, contenedores, cd, rendimiento-seguridad, fix-jmeter</td><td>Se integra en develop por PR</td></tr></table>
+<p><b>Criterios de aprobación:</b> CI en verde, cobertura JaCoCo ≥ 80 %, quality gate aprobado, ningún secreto ni <code>.env</code> en el diff, contenedores sanos y versión SemVer actualizada para una release. Se integraron 5 PR (#1 a #5), cada uno con un comentario de revisión según estos criterios. El proyecto tiene un solo integrante y GitHub no permite aprobar un PR propio, por eso la protección exige CI en lugar de una aprobación. Detalle en <code>docs/politica-ramas.md</code>.</p>
+<img src="evidencias-u2/03_pull_requests.jpg"><p class="fig">Figura 1. Pull requests #1 a #5 integrados mediante Git Flow.</p>
+<img src="evidencias-u2/04_pr_revision_merge.jpg"><p class="fig">Figura 2. PR #1 con su comentario de revisión y el merge con 6 checks aprobados.</p>
+<img src="evidencias-u2/05_ramas_protegidas.jpg"><p class="fig">Figura 3. Reglas de protección de main y develop.</p>
+
+<h2 class="salto">3. Integración continua (ci.yml)</h2>
+<table><tr><th>Job</th><th>Qué hace</th></tr>
+<tr><td>Backend</td><td>JDK 17 con caché de Maven; <code>mvn verify</code>: 46 pruebas unitarias, de camino básico y Mockito, más 17 de integración (MockMvc y @SpringBootTest con H2). Regla JaCoCo ≥ 80 % de líneas. Publica las clases y el jacoco.xml como artefacto.</td></tr>
+<tr><td>Frontend</td><td>Node 22 con caché de npm; <code>ng test --code-coverage</code> (22 pruebas, ChromeHeadless) y <code>ng build --configuration production</code>. Publica el lcov.</td></tr>
+<tr><td>SonarCloud</td><td>Se ejecuta tras los dos anteriores: analiza Java y TypeScript con la cobertura de JaCoCo y lcov, y espera el quality gate (<code>sonar.qualitygate.wait=true</code>). Corre en cada PR.</td></tr></table>
+<h3>Ejecución fallida: causa y corrección</h3>
+<table><tr><th>#</th><th>Falla</th><th>Causa</th><th>Corrección</th></tr>
+<tr><td>1</td><td>Job SonarCloud en rojo (Figura 5)</td><td>No existía el secreto <code>SONAR_TOKEN</code>, y luego el token se guardó con un BOM (<code>Unexpected char 0xfeff</code>)</td><td>Se generó el token en SonarCloud y se guardó sin BOM en GitHub Secrets; el re-run pasó (Figura 4)</td></tr>
+<tr><td>2</td><td>Sonar en push a feature/*: «Organization is not allowed to access data from non main branches»</td><td>El plan gratuito de SonarCloud no analiza ramas que no sean la principal</td><td>El job Sonar se limitó a pull requests (<code>if: github.event_name == 'pull_request'</code>)</td></tr>
+<tr><td>3</td><td>JMeter en rojo en el PR de release</td><td>La carpeta <code>performance/resultados</code> no existía en el runner</td><td>Se agrega <code>mkdir -p</code> en feature/fix-jmeter; la re-ejecución pasó (Figura 8)</td></tr></table>
+<img src="evidencias-u2/01_ci_exitoso.jpg"><p class="fig">Figura 4. Ejecución exitosa de CI: Backend, Frontend y SonarCloud en verde.</p>
+<img src="evidencias-u2/02_ci_fallido_sonar_token.jpg"><p class="fig">Figura 5. Ejecución fallida: SonarCloud sin token válido.</p>
+
+<h2 class="salto">4. Contenedores</h2>
+<table><tr><th>Archivo</th><th>Etapas y decisiones</th></tr>
+<tr><td><code>backend/Dockerfile</code></td><td><b>build</b>: maven:3.9.9-eclipse-temurin-17; copia primero el <code>pom.xml</code> (<code>dependency:go-offline</code>) para reutilizar la capa de dependencias, y luego <code>mvn package</code>. <b>runtime</b>: eclipse-temurin:17-jre-alpine, solo el .jar, usuario <code>biblio</code> sin privilegios, <code>SPRING_PROFILES_ACTIVE=prod</code> y HEALTHCHECK a <code>/actuator/health</code>.</td></tr>
+<tr><td><code>frontend/Dockerfile</code></td><td><b>build</b>: node:22-alpine, <code>npm ci</code> y <code>ng build --configuration production</code> (usa <code>/api</code>). <b>runtime</b>: nginx:1.27-alpine con una plantilla que reenvía <code>/api</code> a <code>BACKEND_URL</code> (sin CORS), fallback de la SPA, cabeceras de seguridad y <code>/salud</code>.</td></tr>
+<tr><td><code>docker-compose.yml</code></td><td><b>db</b> (postgres:16-alpine, volumen y healthcheck <code>pg_isready</code>, sin puerto publicado), <b>backend</b> (depende de db sana; puerto 8080) y <b>frontend</b> (depende del backend sano; puerto 4200→80).</td></tr></table>
+<table><tr><th>Variable (.env, se sube solo .env.example)</th><th>Uso</th></tr>
+<tr><td>DB_NAME, DB_USER, DB_PASSWORD</td><td>Credenciales de PostgreSQL para db y backend</td></tr>
+<tr><td>BIBLIOTECH_DATOS_INICIALES</td><td>Carga 3 libros y 3 estudiantes si la base está vacía</td></tr>
+<tr><td>BACKEND_PORT, FRONTEND_PORT, VERSION</td><td>Puertos locales y etiqueta de las imágenes</td></tr></table>
+<p><code>docker compose up -d --build --wait</code> levantó los tres contenedores sanos en el job JMeter de GitHub Actions, que ejecuta la carga contra ese stack.</p>
+
+<h2>5. Entrega: versionado, imágenes, secretos y estrategia</h2>
+<p><b>Versionado semántico:</b> la versión sale de <code>backend/pom.xml</code> (1.0.0 → <code>v1.0.0</code>). cd.yml no sobrescribe una versión publicada: para desplegar hay que subirla. <b>Imágenes:</b> <code>ghcr.io/yheysonxdxd/bibliotech-u2-backend:v1.0.0</code> y <code>-frontend:v1.0.0</code>, además de <code>sha-&lt;commit&gt;</code> y <code>latest</code>.</p>
+<p><b>Secretos y perfiles:</b> el registro usa el <code>GITHUB_TOKEN</code> temporal; <code>SONAR_TOKEN</code> y los deploy hooks de Render están en GitHub Secrets. El repositorio no contiene ninguna contraseña (el <code>.env</code> está en .gitignore). Perfiles de Spring: <code>dev</code> (H2, por defecto) y <code>prod</code> (PostgreSQL con variables de entorno, sin consola H2 y sin trazas en los errores).</p>
+<p><b>Estrategia elegida: rolling</b> (nativa de Render) con health check e imágenes inmutables. Blue-green duplicaría servicios y base, y canary necesita tráfico y un balanceador con pesos. <b>Rollback:</b> Actions → CD → Run workflow con <code>version=v1.0.0</code>, que vuelve a desplegar esa imagen sin reconstruirla. Detalle en <code>docs/estrategia-entrega.md</code>.</p>
+<img src="evidencias-u2/06_cd_imagenes_release.jpg"><p class="fig">Figura 6. cd.yml: versión, publicación de las imágenes backend y frontend y release. El paso «Desplegar en Render» falló porque aún no estaban los deploy hooks de Render (pendiente).</p>
+<img src="evidencias-u2/07_release_v1.0.0.jpg"><p class="fig">Figura 7. Release v1.0.0 con las imágenes publicadas en ghcr.io.</p>
+
+<h2 class="salto">6. Rendimiento y seguridad</h2>
+<h3>JMeter (50 usuarios concurrentes, rampa de 20 s, 20 iteraciones, contra docker compose con PostgreSQL)</h3>
+<table><tr><th>Petición</th><th>Muestras</th><th>Error %</th><th>Media (ms)</th><th>p95 (ms)</th><th>Máx (ms)</th><th>Pet./s</th></tr>
+<tr><td>GET /api/libros</td><td>1000</td><td>0.00</td><td>2</td><td>5</td><td>31</td><td>50.3</td></tr>
+<tr><td>POST /api/prestamos</td><td>1000</td><td>0.00</td><td>6</td><td>12</td><td>295</td><td>50.4</td></tr>
+<tr><td>PUT /api/prestamos/{id}/devolucion</td><td>1000</td><td>0.00</td><td>5</td><td>10</td><td>259</td><td>50.6</td></tr>
+<tr><td><b>Total</b></td><td>3052</td><td>0.03</td><td>4</td><td>9</td><td>295</td><td>148.3</td></tr></table>
+<p>El tiempo de respuesta se mantuvo muy por debajo del umbral de 2000 ms. El único error es la <b>verificación de consistencia</b>: el libro de carga terminó con <b>99 980</b> ejemplares en lugar de 100 000.</p>
+<table><tr><th>Hallazgo</th><th>Causa</th><th>Acción correctiva</th></tr>
+<tr><td><b>R1</b> · 20 actualizaciones perdidas del stock bajo concurrencia</td><td><code>registrarPrestamo()</code> y <code>devolverLibro()</code> leen, modifican y guardan <code>ejemplaresDisponibles</code> sin bloqueo (condición de carrera)</td><td>Agregar <code>@Version</code> (bloqueo optimista) a <code>Libro</code> con reintento, o una actualización atómica <code>UPDATE ... SET ejemplares = ejemplares - 1 WHERE ejemplares &gt; 0</code>. Repetir JMeter y verificar 100 000.</td></tr></table>
+<h3>Trivy (escaneo de la imagen del backend: .jar con dependencias y paquetes del SO)</h3>
+<table><tr><th>Severidad</th><th>CRITICAL</th><th>HIGH</th><th>MEDIUM</th><th>LOW</th></tr><tr><td>Cantidad</td><td>9</td><td>35</td><td>35</td><td>14</td></tr></table>
+<table><tr><th>Componente</th><th>Instalada</th><th>Hallazgos principales</th><th>Acción</th></tr>
+<tr><td>tomcat-embed-core</td><td>10.1.31</td><td>8 CRITICAL (p. ej. CVE-2025-24813)</td><td rowspan="3">Actualizar <code>spring-boot-starter-parent</code> de 3.3.5 a la última 3.5.x, que trae Tomcat, Spring y Jackson corregidos; volver a ejecutar CI y Trivy</td></tr>
+<tr><td>spring-webmvc</td><td>6.1.14</td><td>1 CRITICAL (CVE-2026-47884)</td></tr>
+<tr><td>jackson-core / jackson-databind</td><td>2.17.2</td><td>7 HIGH</td></tr>
+<tr><td>micrometer-core</td><td>1.13.6</td><td>HIGH (CVE-2026-40984)</td><td>Se corrige con la misma actualización</td></tr></table>
+<p>Reporte completo: artefacto <code>trivy-reporte</code> y <code>docs/evidencias-u2/trivy-backend.txt</code>.</p>
+<img src="evidencias-u2/08_jmeter_trivy.jpg"><p class="fig">Figura 8. Workflow «Rendimiento y seguridad»: JMeter y Trivy en verde, con la tabla de resultados.</p>
+
+<h2>7. Estado y pendientes</h2>
+<p>Completado: Git Flow con 5 PR revisados y ramas protegidas, CI con caché y quality gate, dos Dockerfile multi-stage y Compose, imágenes v1.0.0 en el registro con release, y JMeter y Trivy con hallazgos. <b>Pendiente:</b> crear los servicios en Render (cuenta, Blueprint <code>render.yaml</code> y los secretos <code>RENDER_DEPLOY_HOOK_*</code>) para la URL pública HTTPS, y aplicar las acciones R1 y la actualización de Spring Boot.</p>
+</body></html>
